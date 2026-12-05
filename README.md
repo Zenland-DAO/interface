@@ -47,6 +47,22 @@ The app will be available at `http://localhost:3001`
 
 Create a `.env.local` file with the required variables. See the deployment documentation for details.
 
+#### RPC
+
+The browser never talks to an RPC provider with a key. It calls the app's own
+proxy (`/api/rpc/{chainId}`), which forwards to dRPC, and falls back to keyless
+public RPCs. Server-only variables, read at runtime (no `NEXT_PUBLIC_` prefix):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DRPC_KEY` | none | dRPC key. Without it everything goes to public RPCs, which don't serve old logs, so the snapshot route's first full sync fails. Use your own key in a fork. |
+| `RPC_PROXY_ALLOWED_ORIGINS` | `https://zen.land` | Comma-separated origins allowed to call the proxy in production |
+| `RPC_PROXY_IP_BUDGET` | `600` | Units per client IP per minute (`eth_getLogs` = 5, other calls = 1); past it: HTTP 429 |
+| `RPC_PROXY_DRPC_BUDGET` | `6000` | Units per minute all clients may spend on dRPC; past it the proxy uses public RPCs only |
+
+Lock the dRPC key to the server's IP in the dRPC dashboard: the key is only
+ever used server-side. Policy details are in `lib/rpc-proxy.ts`.
+
 ## Project Structure
 
 ```

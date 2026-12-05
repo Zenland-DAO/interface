@@ -9,4 +9,14 @@ Sentry.init({
 
   // Enable logs to be sent to Sentry
   enableLogs: true,
+  // Server-side RPC URLs carry the dRPC key (see lib/rpc.ts): keep it out of
+  // traced fetch spans and error breadcrumbs.
+  beforeSend: scrubRpcKey,
+  beforeSendTransaction: scrubRpcKey,
 });
+
+function scrubRpcKey<T>(event: T): T {
+  return JSON.parse(
+    JSON.stringify(event).replace(/(lb\.drpc\.live\/[a-z0-9-]+\/)[\w-]+/gi, "$1[key]"),
+  ) as T;
+}

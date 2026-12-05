@@ -1,11 +1,15 @@
 import type { ZenlandClientConfig } from "@zenland/sdk/react";
 
-import { appChains, RPC_URLS } from "@/lib/rpc";
+import { appChains, getRpcUrls } from "@/lib/rpc";
 
 /** Route serving SDK snapshots (see `app/api/zenland/snapshot/route.ts`) */
 export const ZENLAND_SNAPSHOT_PATH = "/api/zenland/snapshot";
 
-const chains = appChains.map((chain) => ({ chainId: chain.id, rpcUrl: RPC_URLS[chain.id] }));
+/**
+ * The SDK takes one endpoint per chain: the RPC proxy in the browser, dRPC
+ * (or a public RPC without `DRPC_KEY`) on the server. See `@/lib/rpc`.
+ */
+const chains = appChains.map((chain) => ({ chainId: chain.id, rpcUrl: getRpcUrls(chain.id)[0] }));
 
 /**
  * Server-side SDK config (snapshot route, SSR). Shares one in-memory sync per
