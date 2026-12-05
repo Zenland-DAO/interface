@@ -9,8 +9,8 @@
  * - eth_getLogs with an address filter and a bounded block range
  * - a per-IP budget per minute; past it the client gets 429 and wagmi falls
  *   back to public RPCs
- * - a global dRPC budget per minute; past it requests are served by public
- *   RPCs only, which caps dRPC spend even under a distributed attack
+ * - a global dRPC budget per minute and per day; past it requests are served
+ *   by public RPCs only, which caps dRPC spend even under a distributed attack
  *
  * State is in memory: fine for the single Node process we run.
  */
@@ -53,8 +53,13 @@ const METHOD_COST: Record<string, number> = { eth_getLogs: 5 };
 /** Budget units one client IP may spend per minute */
 const IP_BUDGET_PER_MINUTE = envInt("RPC_PROXY_IP_BUDGET", 600);
 
-/** Budget units all clients together may spend on dRPC per minute */
-const DRPC_BUDGET_PER_MINUTE = envInt("RPC_PROXY_DRPC_BUDGET", 6_000);
+/**
+ * Budget units all clients together may spend on dRPC per minute and per day
+ * (UTC). Past either, requests go to public RPCs, which serve recent blocks
+ * fine, so these can be tight: they bound what an attack can cost.
+ */
+const DRPC_BUDGET_PER_MINUTE = envInt("RPC_PROXY_DRPC_BUDGET", 2_000);
+const DRPC_BUDGET_PER_DAY = envInt("RPC_PROXY_DRPC_DAILY_BUDGET", 200_000);
 
 /** Origins allowed to call the proxy in production (comma-separated env) */
 const ALLOWED_ORIGINS = (process.env.RPC_PROXY_ALLOWED_ORIGINS ?? "https://zen.land")
@@ -186,41 +191,87 @@ export function isAllowedOrigin(origin: string | null): boolean {
 }
 
 /**
- * Client IP. zen.land is behind Cloudflare, which sets cf-connecting-ip;
- * x-real-ip / the last x-forwarded-for hop cover running without it.
+ * Cloudflare's IPv4 edge ranges (https://www.cloudflare.com/ips-v4), as
+ * [network, prefix length].
  */
-export function getClientIp(headers: Headers): string {
-  return (
-    headers.get("cf-connecting-ip") ??
-    headers.get("x-real-ip") ??
-    headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ??
-    "unknown"
-  );
+const CLOUDFLARE_IPV4_RANGES: [string, number][] = [
+  ["173.245.48.0", 20], ["103.21.244.0", 22], ["103.22.200.0", 22], ["103.31.4.0", 22],
+  ["141.101.64.0", 18], ["108.162.192.0", 18], ["190.93.240.0", 20], ["188.114.96.0", 20],
+  ["197.234.240.0", 22], ["198.41.128.0", 17], ["162.158.0.0", 15], ["104.16.0.0", 13],
+  ["104.24.0.0", 14], ["172.64.0.0", 13], ["131.0.72.0", 22],
+];
+
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.split(".");
+  if (parts.length !== 4) return null;
+  let value = 0;
+  for (const part of parts) {
+    const n = Number(part);
+    if (!/^\d{1,3}$/.test(part) || n > 255) return null;
+    value = value * 256 + n;
+  }
+  return value;
 }
 
-/** Fixed one-minute windows of spendable units per key */
-class MinuteBudget {
-  private minute = 0;
+function isCloudflareIp(ip: string): boolean {
+  const value = ipv4ToInt(ip);
+  if (value === null) return false;
+  return CLOUDFLARE_IPV4_RANGES.some(([network, bits]) => {
+    const size = 2 ** (32 - bits);
+    return Math.floor(value / size) === Math.floor(ipv4ToInt(network)! / size);
+  });
+}
+
+/**
+ * Client IP for rate budgets.
+ *
+ * nginx sets x-real-ip to the TCP peer, which can't be spoofed. The origin
+ * also answers requests that bypass Cloudflare, so cf-connecting-ip is only
+ * trusted when that peer is a Cloudflare edge. If nginx resolves real IPs
+ * itself (real_ip_header), x-real-ip already is the client and is used as is.
+ * Without nginx (local dev), fall back to whatever headers there are.
+ */
+export function getClientIp(headers: Headers): string {
+  const peer = headers.get("x-real-ip")?.trim();
+  const cfClient = headers.get("cf-connecting-ip")?.trim();
+  if (peer) return cfClient && isCloudflareIp(peer) ? cfClient : peer;
+  return cfClient ?? headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "unknown";
+}
+
+/** Fixed windows of spendable units per key */
+class WindowBudget {
+  private window = 0;
   private readonly used = new Map<string, number>();
 
   constructor(
     private readonly limit: number,
+    private readonly windowMs: number,
     private readonly maxKeys = 50_000,
   ) {}
 
+  /** Whether `cost` more units fit for `key`, without spending them */
+  fits(key: string, cost: number): boolean {
+    this.roll();
+    return (this.used.get(key) ?? 0) + cost <= this.limit;
+  }
+
   /** Spends `cost` units for `key`; false (and nothing spent) if over the limit */
   take(key: string, cost: number): boolean {
-    const minute = Math.floor(Date.now() / 60_000);
-    if (minute !== this.minute) {
-      this.minute = minute;
-      this.used.clear();
-    }
+    this.roll();
     const used = this.used.get(key);
     // Bound memory when flooded from many IPs
     if (used === undefined && this.used.size >= this.maxKeys) return false;
     if ((used ?? 0) + cost > this.limit) return false;
     this.used.set(key, (used ?? 0) + cost);
     return true;
+  }
+
+  private roll() {
+    const window = Math.floor(Date.now() / this.windowMs);
+    if (window !== this.window) {
+      this.window = window;
+      this.used.clear();
+    }
   }
 }
 
@@ -229,15 +280,21 @@ export function secondsUntilNextWindow(): number {
   return 60 - Math.floor((Date.now() % 60_000) / 1000);
 }
 
-const ipBudget = new MinuteBudget(IP_BUDGET_PER_MINUTE);
-const drpcBudget = new MinuteBudget(DRPC_BUDGET_PER_MINUTE, 1);
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+
+const ipBudget = new WindowBudget(IP_BUDGET_PER_MINUTE, MINUTE_MS);
+const drpcMinuteBudget = new WindowBudget(DRPC_BUDGET_PER_MINUTE, MINUTE_MS, 1);
+const drpcDayBudget = new WindowBudget(DRPC_BUDGET_PER_DAY, DAY_MS, 1);
 
 export function takeIpBudget(ip: string, cost: number): boolean {
   return ipBudget.take(ip, cost);
 }
 
+/** Spends dRPC budget if both the minute and the day window have room */
 export function takeDrpcBudget(cost: number): boolean {
-  return drpcBudget.take("drpc", cost);
+  if (!drpcMinuteBudget.fits("drpc", cost) || !drpcDayBudget.fits("drpc", cost)) return false;
+  return drpcMinuteBudget.take("drpc", cost) && drpcDayBudget.take("drpc", cost);
 }
 
 // ---------------------------------------------------------------------------

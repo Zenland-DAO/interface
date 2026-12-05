@@ -15,7 +15,8 @@
 # Runtime environment (set on the container, not at build time):
 #   - DRPC_KEY (server-only dRPC key used by the /api/rpc proxy and snapshot route;
 #     optional, falls back to public RPCs)
-#   - RPC_PROXY_ALLOWED_ORIGINS, RPC_PROXY_IP_BUDGET, RPC_PROXY_DRPC_BUDGET (optional,
+#   - RPC_PROXY_ALLOWED_ORIGINS, RPC_PROXY_IP_BUDGET, RPC_PROXY_DRPC_BUDGET,
+#     RPC_PROXY_DRPC_DAILY_BUDGET (optional,
 #     see README)
 #
 # Build secrets (BuildKit --secret, never stored in layers or provenance):
