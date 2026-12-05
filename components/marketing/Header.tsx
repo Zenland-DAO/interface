@@ -27,7 +27,7 @@ const navLinks: NavLink[] = [
   { labelKey: "howItWorks", href: "#how-it-works" },
   { labelKey: "stats", href: "#stats" },
   { labelKey: "community", href: "#community" },
-  { labelKey: "blog", href: "https://zen.land/blog" },
+  { labelKey: "blog", href: "/blog" },
 ];
 
 export function Header() {

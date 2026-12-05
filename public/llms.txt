@@ -21,6 +21,7 @@ Key facts:
 - [Agents](https://zen.land/agents): directory of dispute resolution agents with their fees and stake
 - [Become an agent](https://zen.land/agents/register): requirements for agents
 - [Verify a PDF](https://zen.land/verify): check that an escrow agreement PDF matches the on-chain contract
+- [Blog](https://zen.land/blog): guides to crypto escrow ([What is crypto escrow](https://zen.land/blog/what-is-crypto-escrow), [Smart contract escrow security](https://zen.land/blog/smart-contract-escrow-security), [Ethereum escrow and stablecoins](https://zen.land/blog/ethereum-escrow-services))
 
 ## Docs
 

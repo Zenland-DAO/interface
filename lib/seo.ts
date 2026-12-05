@@ -85,3 +85,52 @@ export function pageMetadata({
     },
   };
 }
+
+/**
+ * Metadata for a blog post (English-only, unlocalized canonical): OpenGraph type
+ * "article" with dates and the post's own 1200x630 image.
+ */
+export function articleMetadata({
+  path,
+  title,
+  description,
+  image,
+  imageAlt,
+  publishedTime,
+  modifiedTime,
+  section,
+}: {
+  path: string;
+  title: string;
+  description: string;
+  image: string;
+  imageAlt: string;
+  publishedTime: string;
+  modifiedTime: string;
+  section: string;
+}) {
+  const url = `${SITE_URL}${path}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      type: "article" as const,
+      url,
+      siteName: SITE_NAME,
+      title,
+      description,
+      publishedTime,
+      modifiedTime,
+      section,
+      authors: [SITE_NAME],
+      images: [{ url: image, width: 1200, height: 630, alt: imageAlt, type: "image/jpeg" }],
+    },
+    twitter: {
+      card: "summary_large_image" as const,
+      title,
+      description,
+      images: [image],
+    },
+  };
+}
