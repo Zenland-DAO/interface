@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { BLOG_POSTS } from "@/lib/blog";
 
 /**
  * Generate sitemap.xml for search engine crawlers
@@ -6,7 +7,7 @@ import type { MetadataRoute } from "next";
  * Includes:
  * - Marketing pages with localized versions (hreflang)
  * - Public app pages (agents, escrow creation, verification)
- * - English-only content pages (USDT escrow)
+ * - English-only content pages (USDT escrow, blog)
  *
  * @see https://nextjs.org/docs/app/api-reference/file-conventions/metadata/sitemap
  */
@@ -79,6 +80,23 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: new Date(),
       changeFrequency: page.changeFrequency,
       priority: page.priority,
+    });
+  }
+
+  // Blog (English only, unlocalized canonical URLs)
+  const lastPost = BLOG_POSTS.map((post) => post.updatedAt).sort().at(-1);
+  sitemap.push({
+    url: `${baseUrl}/blog`,
+    lastModified: lastPost ? new Date(lastPost) : new Date(),
+    changeFrequency: "weekly",
+    priority: 0.7,
+  });
+  for (const post of BLOG_POSTS) {
+    sitemap.push({
+      url: `${baseUrl}/blog/${post.slug}`,
+      lastModified: new Date(post.updatedAt),
+      changeFrequency: "monthly",
+      priority: 0.7,
     });
   }
 

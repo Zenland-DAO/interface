@@ -17,6 +17,18 @@ const nextConfig: NextConfig = {
     globalNotFound: true,
   },
 
+  // Old WordPress blog paths (zen.land/blog was WordPress until 2026-12). Posts kept their
+  // URLs (/blog/<slug>); the feed and archive pages map to their new equivalents.
+  async redirects() {
+    return [
+      { source: "/blog/feed", destination: "/blog/feed.xml", permanent: true },
+      { source: "/blog/category/:path*", destination: "/blog", permanent: true },
+      { source: "/blog/tag/:path*", destination: "/blog", permanent: true },
+      { source: "/blog/author/:path*", destination: "/blog", permanent: true },
+      { source: "/blog/page/:path*", destination: "/blog", permanent: true },
+    ];
+  },
+
   // Long-lived cache for static branding assets (SVGs are content-addressed via deploys)
   async headers() {
     return [

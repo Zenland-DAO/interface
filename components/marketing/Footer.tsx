@@ -40,7 +40,7 @@ const footerSections: FooterSection[] = [
       { labelKey: "resources.documentation", href: "https://docs.zen.land/" },
       { labelKey: "resources.apiReference", href: "https://api.zen.land/" },
       { labelKey: "resources.contracts", href: "https://github.com/zenland-dao/core" },
-      { labelKey: "resources.blog", href: "https://zen.land/blog" },
+      { labelKey: "resources.blog", href: "/blog" },
     ],
   },
   {
