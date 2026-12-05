@@ -152,6 +152,22 @@ Sentry.init({
         event.fingerprint = ["wallet-extension-provider-conflict"];
       }
 
+      // WalletConnect race: the wallet emits chainChanged right after approving, before
+      // UniversalProvider has created its eip155 provider, and EthereumProvider's
+      // switchEthereumChain() doesn't catch the resulting TypeError. The connection
+      // still succeeds, so group it as one warning (Safari and Chrome word it differently).
+      if (
+        values.some(
+          (v) =>
+            v.type === "TypeError" &&
+            v.stacktrace?.frames?.some((f) => f.function?.endsWith("switchEthereumChain")),
+        )
+      ) {
+        event.level = "warning";
+        event.tags = { ...event.tags, wallet_sdk_noise: "true" };
+        event.fingerprint = ["walletconnect-chain-changed-race"];
+      }
+
       for (const v of values) if (v.value) v.value = redactAddresses(v.value);
     }
     if (event.message) event.message = redactAddresses(event.message);
